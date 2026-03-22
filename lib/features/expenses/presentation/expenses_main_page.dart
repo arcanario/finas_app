@@ -5,8 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../../core/utils/formatters.dart';
 import '../../categories/data/category_repository.dart';
 import '../../categories/domain/category.dart';
+import '../../establishments/data/establishment_repository.dart';
 import '../../expenses/data/expense_repository.dart';
 import '../../incomes/data/income_repository.dart';
+import '../../incomes/domain/income.dart';
+import '../../keywords/data/keyword_repository.dart';
 import '../../settings/data/settings_repository.dart';
 import 'add_expense_page.dart';
 
@@ -29,54 +32,72 @@ class _ExpensesMainPageState extends ConsumerState<ExpensesMainPage> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Gastos'),
-          actions: [
-            FilledButton.icon(
-              onPressed: () => context.push('/expense/add'),
-              icon: const Icon(Icons.add, size: 24),
-              label: const Text('Adicionar gasto'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
         ),
-        body: const Center(
+        body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
-            child: Text('Cadastre uma renda primeiro.'),
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.account_balance_wallet_outlined, size: 64),
+                const SizedBox(height: 16),
+                const Text('Cadastre uma renda primeiro.'),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => context.push('/expense/add'),
+                    icon: const Icon(Icons.add, size: 32),
+                    label: const Text('Adicionar gasto'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );
     }
 
-    final selectedIncomeId = settings.selectedIncomeId ?? incomes.first.id;
-
-    final incomeExpenses = expenses
-        .where((expense) => expense.incomeId == selectedIncomeId)
-        .toList(growable: false)
+    final expensesList = expenses.toList(growable: false)
       ..sort((a, b) => b.date.compareTo(a.date));
 
-    final recentExpenses = incomeExpenses.take(10).toList();
+    final recentExpenses = expensesList.take(10).toList();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gastos'),
-        actions: [
-          FilledButton.icon(
-            onPressed: () => context.push('/expense/add'),
-            icon: const Icon(Icons.add, size: 24),
-            label: const Text('Adicionar gasto'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Center(
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () => context.push('/expense/add'),
+                icon: const Icon(Icons.add, size: 40),
+                label: const Text('Adicionar gasto'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  textStyle: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
           Row(
             children: [
               Expanded(
@@ -91,8 +112,8 @@ class _ExpensesMainPageState extends ConsumerState<ExpensesMainPage> {
                     MaterialPageRoute(
                       builder: (_) {
                         // Import ExpenseFiltersPage from add_expense_page.dart
-                        return ExpenseFiltersPage(
-                          initialIncomeId: selectedIncomeId,
+                        return const ExpenseFiltersPage(
+                          initialIncomeId: null,
                         );
                       },
                     ),
@@ -127,11 +148,82 @@ class _ExpensesMainPageState extends ConsumerState<ExpensesMainPage> {
                       ),
                     ),
                     subtitle: Text(
-                      '${Formatters.dayLabel(expense.date)} · ${category?.name ?? 'Categoria removida'}${expense.isRecurring ? ' · Recorrente' : ''}',
+                      '${Formatters.dayLabel(expense.date)} · ${category?.name ?? 'Sem categoria'}',
                     ),
-                    trailing: expense.establishmentId != null
-                        ? const Icon(Icons.storefront_outlined)
-                        : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () async {
+                            final updated = await showEditExpenseModal(
+                              context: context,
+                              expense: expense,
+                              incomes: incomes,
+                              categories: categories,
+                              establishments: ref.read(establishmentsProvider),
+                              keywords: ref.read(keywordsProvider),
+                              currencySymbol: settings.currencySymbol,
+                              onDelete: () {
+                                final originalId = expense.id.split('|').first;
+                                ref
+                                    .read(expensesProvider.notifier)
+                                    .remove(originalId);
+                              },
+                            );
+                            if (updated != null) {
+                              final originalId = expense.id.split('|').first;
+                              ref
+                                  .read(expensesProvider.notifier)
+                                  .update(updated.copyWith(id: originalId));
+                            }
+                          },
+                          tooltip: 'Editar gasto',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            final isRecurring = expense.isRecurring;
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: Text(isRecurring
+                                    ? 'Excluir gasto recorrente'
+                                    : 'Excluir gasto'),
+                                content: Text(isRecurring
+                                    ? 'Este é um gasto recorrente. Ao excluir, todas as ocorrências deste gasto (passadas e futuras) serão removidas permanentemente. Deseja continuar?'
+                                    : 'Tem certeza que deseja excluir este gasto?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(true),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor:
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                    child: const Text('Excluir'),
+                                  ),
+                                ],
+                              ),
+                            );
+
+                            if (confirm == true) {
+                              final originalId = expense.id.split('|').first;
+                              ref
+                                  .read(expensesProvider.notifier)
+                                  .remove(originalId);
+                            }
+                          },
+                          tooltip: 'Excluir gasto',
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ],
+                    ),
                   ),
                 );
               },

@@ -17,24 +17,29 @@ Future<void> main() async {
 }
 
 class FinasApp extends ConsumerStatefulWidget {
-  const FinasApp({super.key});
+  const FinasApp({super.key, this.showSplash = true});
+
+  final bool showSplash;
 
   @override
   ConsumerState<FinasApp> createState() => _FinasAppState();
 }
 
 class _FinasAppState extends ConsumerState<FinasApp> {
-  bool _showSplash = true;
+  late bool _showSplash;
   late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
+    _showSplash = widget.showSplash;
     _router = AppRouter.router();
-    Future.delayed(const Duration(seconds: 5), () {
-      if (!mounted) return;
-      setState(() => _showSplash = false);
-    });
+    if (_showSplash) {
+      Future.delayed(const Duration(seconds: 5), () {
+        if (!mounted) return;
+        setState(() => _showSplash = false);
+      });
+    }
   }
 
   @override

@@ -1,4 +1,6 @@
-class Expense {
+import 'package:equatable/equatable.dart';
+
+class Expense extends Equatable {
   const Expense({
     required this.id,
     required this.incomeId,
@@ -9,6 +11,7 @@ class Expense {
     this.keywordIds = const [],
     this.note,
     this.isRecurring = false,
+    this.useIncomeDateForRecurrence = false,
   });
 
   final String id;
@@ -20,6 +23,21 @@ class Expense {
   final DateTime date;
   final String? note;
   final bool isRecurring;
+  final bool useIncomeDateForRecurrence;
+
+  @override
+  List<Object?> get props => [
+        id,
+        incomeId,
+        categoryId,
+        establishmentId,
+        keywordIds,
+        amount,
+        date,
+        note,
+        isRecurring,
+        useIncomeDateForRecurrence,
+      ];
 
   Expense copyWith({
     String? id,
@@ -31,6 +49,7 @@ class Expense {
     DateTime? date,
     String? note,
     bool? isRecurring,
+    bool? useIncomeDateForRecurrence,
   }) {
     return Expense(
       id: id ?? this.id,
@@ -42,6 +61,8 @@ class Expense {
       date: date ?? this.date,
       note: note ?? this.note,
       isRecurring: isRecurring ?? this.isRecurring,
+      useIncomeDateForRecurrence:
+          useIncomeDateForRecurrence ?? this.useIncomeDateForRecurrence,
     );
   }
 
@@ -56,6 +77,7 @@ class Expense {
       'date': date.toIso8601String(),
       'note': note,
       'isRecurring': isRecurring,
+      'useIncomeDateForRecurrence': useIncomeDateForRecurrence,
     };
   }
 
@@ -72,6 +94,8 @@ class Expense {
       date: DateTime.parse(map['date'] as String),
       note: map['note'] as String?,
       isRecurring: map['isRecurring'] as bool? ?? false,
+      useIncomeDateForRecurrence:
+          map['useIncomeDateForRecurrence'] as bool? ?? false,
     );
   }
 }

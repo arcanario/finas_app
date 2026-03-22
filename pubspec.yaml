@@ -54,6 +54,7 @@ dependencies:
   path_provider: ^2.1.5
   share_plus: ^10.0.2
   excel: ^4.0.3
+  equatable: ^2.0.8
 
 dev_dependencies:
   flutter_test:
@@ -65,6 +66,9 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  patrol: ^4.3.0
+  integration_test:
+    sdk: flutter
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

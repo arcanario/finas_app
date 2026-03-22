@@ -26,6 +26,7 @@ final dashboardSummaryProvider = Provider<DashboardSummary?>((ref) {
     expenses.where((expense) => expense.incomeId == selectedIncome.id).toList(),
     period.start,
     period.end,
+    incomes,
   ).fold<double>(0, (sum, item) => sum + item.amount);
   final effectiveAmount = selectedIncome.amountForMonth(period.start);
   return DashboardSummary(
@@ -50,30 +51,41 @@ class DashboardPeriod {
 }
 
 DashboardPeriod incomePeriodForDate(Income income, DateTime date) {
-  final resetThisMonth = _resetDateForMonth(income, date.year, date.month);
-  if (!date.isBefore(resetThisMonth)) {
-    final nextMonth = DateTime(date.year, date.month + 1, 1);
-    final nextReset =
-        _resetDateForMonth(income, nextMonth.year, nextMonth.month);
+  final normalizedDate = DateTime(date.year, date.month, date.day);
+  final resetThisMonth = _resetDateForMonth(income, normalizedDate.year, normalizedDate.month);
+
+  if (!normalizedDate.isBefore(resetThisMonth)) {
+    final nextMonth = DateTime(normalizedDate.year, normalizedDate.month + 1, 1);
+    final nextReset = _resetDateForMonth(income, nextMonth.year, nextMonth.month);
+    // Period ends at the very last millisecond of the day BEFORE the next reset.
+    final periodEnd = DateTime(nextReset.year, nextReset.month, nextReset.day)
+        .subtract(const Duration(milliseconds: 1));
+    
     return DashboardPeriod(
       start: resetThisMonth,
-      end: _endOfDay(nextReset.subtract(const Duration(days: 1))),
+      end: periodEnd,
     );
   }
-  final prevMonth = DateTime(date.year, date.month - 1, 1);
+  
+  final prevMonth = DateTime(normalizedDate.year, normalizedDate.month - 1, 1);
   final prevReset = _resetDateForMonth(income, prevMonth.year, prevMonth.month);
+  final periodEnd = DateTime(resetThisMonth.year, resetThisMonth.month, resetThisMonth.day)
+      .subtract(const Duration(milliseconds: 1));
+
   return DashboardPeriod(
     start: prevReset,
-    end: _endOfDay(resetThisMonth.subtract(const Duration(days: 1))),
+    end: periodEnd,
   );
 }
 
 DashboardPeriod incomePeriodFromStart(Income income, DateTime start) {
-  final nextMonth = DateTime(start.year, start.month + 1, 1);
-  final nextReset =
-      _resetDateForMonth(income, nextMonth.year, nextMonth.month);
+  // Normalize start to beginning of day
+  final normalizedStart = DateTime(start.year, start.month, start.day);
+  final nextMonth = DateTime(normalizedStart.year, normalizedStart.month + 1, 1);
+  final nextReset = _resetDateForMonth(income, nextMonth.year, nextMonth.month);
+  
   return DashboardPeriod(
-    start: DateTime(start.year, start.month, start.day),
+    start: normalizedStart,
     end: _endOfDay(nextReset.subtract(const Duration(days: 1))),
   );
 }

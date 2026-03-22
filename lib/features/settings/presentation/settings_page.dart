@@ -1043,6 +1043,7 @@ class SettingsPage extends ConsumerWidget {
     final recurringIndex = map['recorrente'];
     final categoryIndex = map['categoria'];
     final incomeIndex = map['renda'];
+    final resetOnIncomeIndex = map['resetar_na_data_da_renda'];
     final incomes = ref.read(incomesProvider);
     final incomeByName = {
       for (final income in incomes) _normalize(income.name): income.id
@@ -1083,6 +1084,10 @@ class SettingsPage extends ConsumerWidget {
       final isRecurring = recurringIndex != null && row.length > recurringIndex
           ? _parseBool(row[recurringIndex])
           : true;
+      final resetOnIncomeDate =
+          resetOnIncomeIndex != null && row.length > resetOnIncomeIndex
+              ? _parseBool(row[resetOnIncomeIndex])
+              : (period == 'Mensal');
       String? categoryId;
       if (categoryIndex != null && row.length > categoryIndex) {
         categoryId = categoryByName[_normalize(row[categoryIndex])];
@@ -1101,7 +1106,7 @@ class SettingsPage extends ConsumerWidget {
             color: Theme.of(context).colorScheme.primary.value,
             isRecurring: isRecurring,
             startAt: startAt,
-            resetOnIncomeDate: period == 'Mensal',
+            resetOnIncomeDate: resetOnIncomeDate,
             resetWeekday: resetWeekday,
             intervalDays: intervalDays,
           );
@@ -1128,6 +1133,7 @@ class SettingsPage extends ConsumerWidget {
     final noteIndex = map['notas'];
     final establishmentIndex = map['estabelecimento'];
     final recurringIndex = map['recorrente'];
+    final useIncomeDateIndex = map['usar_data_da_renda_para_recorrencia'];
     final keywordsIndex = map['palavras_chave'];
     final incomes = ref.read(incomesProvider);
     final categories = ref.read(categoriesProvider);
@@ -1197,6 +1203,10 @@ class SettingsPage extends ConsumerWidget {
       final isRecurring = recurringIndex != null && row.length > recurringIndex
           ? _parseBool(row[recurringIndex])
           : false;
+      final useIncomeDateForRecurrence =
+          useIncomeDateIndex != null && row.length > useIncomeDateIndex
+              ? _parseBool(row[useIncomeDateIndex])
+              : false;
       ref.read(expensesProvider.notifier).add(
             incomeId: incomeId,
             categoryId: categoryId,
@@ -1206,6 +1216,7 @@ class SettingsPage extends ConsumerWidget {
             note: note?.isEmpty == true ? null : note,
             date: date,
             isRecurring: isRecurring,
+            useIncomeDateForRecurrence: useIncomeDateForRecurrence,
           );
       count++;
       if (processed % 20 == 0) {
@@ -1390,6 +1401,7 @@ class SettingsPage extends ConsumerWidget {
               incomeNames[expense.incomeId] ?? '',
               expense.note ?? '',
               expense.isRecurring ? 'sim' : 'nao',
+              expense.useIncomeDateForRecurrence ? 'sim' : 'nao',
               _keywordsLabel(expense.keywordIds, keywordNames),
             ],
         ],
@@ -1438,11 +1450,11 @@ class SettingsPage extends ConsumerWidget {
                   ? '${limit.intervalDays ?? ''}'
                   : '',
               formatter.format(limit.startAt),
-              limit.isRecurring ? 'true' : 'false',
+              limit.isRecurring ? 'sim' : 'nao',
               limit.categoryId != null
                   ? (categoryNames[limit.categoryId!] ?? '')
                   : '',
-              '',
+              limit.resetOnIncomeDate ? 'sim' : 'nao',
             ],
         ],
       );

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/storage/hive_service.dart';
+import '../../incomes/domain/income.dart';
 import '../domain/expense.dart';
 
 final expensesProvider =
@@ -27,6 +28,7 @@ class ExpensesNotifier extends Notifier<List<Expense>> {
     String? note,
     DateTime? date,
     bool isRecurring = false,
+    bool useIncomeDateForRecurrence = false,
   }) {
     final expense = Expense(
       id: _uuid.v4(),
@@ -38,6 +40,7 @@ class ExpensesNotifier extends Notifier<List<Expense>> {
       date: date ?? DateTime.now(),
       note: note,
       isRecurring: isRecurring,
+      useIncomeDateForRecurrence: useIncomeDateForRecurrence,
     );
     HiveService.box(HiveService.expensesBox).put(expense.id, expense.toMap());
     state = [expense, ...state];
@@ -67,6 +70,7 @@ List<Expense> expandRecurringExpenses(
   List<Expense> expenses,
   DateTime start,
   DateTime end,
+  List<Income> incomes,
 ) {
   if (expenses.isEmpty) return const [];
   final results = <Expense>[];
@@ -79,6 +83,12 @@ List<Expense> expandRecurringExpenses(
       }
       continue;
     }
+
+    final income = incomes.firstWhere(
+      (i) => i.id == expense.incomeId,
+      orElse: () => incomes.first,
+    );
+
     final first = DateTime(expense.date.year, expense.date.month, expense.date.day);
     if (_isAfter(first, end)) continue;
     var cursor = DateTime(first.year, first.month);
@@ -86,14 +96,17 @@ List<Expense> expandRecurringExpenses(
       cursor = startMonth;
     }
     while (!_isAfter(cursor, endMonth)) {
-      final day = _safeDay(expense.date.day, cursor.year, cursor.month);
+      final day = expense.useIncomeDateForRecurrence
+          ? income.resetDayForMonth(cursor)
+          : _safeDay(expense.date.day, cursor.year, cursor.month);
+
       final occurrence = DateTime(cursor.year, cursor.month, day);
       if (!_isBefore(occurrence, first) &&
           !_isBefore(occurrence, start) &&
           !_isAfter(occurrence, end)) {
         results.add(
           expense.copyWith(
-            id: '${expense.id}-${occurrence.toIso8601String()}',
+            id: '${expense.id}|${occurrence.toIso8601String()}',
             date: occurrence,
           ),
         );
@@ -105,11 +118,11 @@ List<Expense> expandRecurringExpenses(
 }
 
 bool _isBefore(DateTime a, DateTime b) {
-  return a.isBefore(DateTime(b.year, b.month, b.day, 0, 0, 0));
+  return a.isBefore(b);
 }
 
 bool _isAfter(DateTime a, DateTime b) {
-  return a.isAfter(DateTime(b.year, b.month, b.day, 23, 59, 59, 999));
+  return a.isAfter(b);
 }
 
 int _safeDay(int day, int year, int month) {

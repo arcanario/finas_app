@@ -32,17 +32,6 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       return Scaffold(
         appBar: AppBar(
           title: const Text('Gastos'),
-          actions: [
-            FilledButton.icon(
-              onPressed: () => context.push('/expense'),
-              icon: const Icon(Icons.add, size: 24),
-              label: const Text('Adicionar gasto'),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
         ),
         body: Center(
           child: Padding(
@@ -56,6 +45,22 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
                 ),
                 const SizedBox(height: 12),
                 const Text('Cadastre uma renda primeiro.'),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => context.push('/expense'),
+                    icon: const Icon(Icons.add, size: 32),
+                    label: const Text('Adicionar gasto'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -63,37 +68,43 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
       );
     }
 
-    final selectedIncomeId = settings.selectedIncomeId ?? incomes.first.id;
-
-    final incomeExpenses = expenses
-        .where((expense) => expense.incomeId == selectedIncomeId)
-        .toList(growable: false)
+    final expensesList = expenses.toList(growable: false)
       ..sort((a, b) => b.date.compareTo(a.date));
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Gastos'),
-        actions: [
-          FilledButton.icon(
-            onPressed: () => context.push('/expense'),
-            icon: const Icon(Icons.add, size: 24),
-            label: const Text('Adicionar gasto'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Center(
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () => context.push('/expense'),
+                icon: const Icon(Icons.add, size: 40),
+                label: const Text('Adicionar gasto'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  textStyle: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
           Text(
             'Seus gastos',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
-          if (incomeExpenses.isEmpty)
+          if (expensesList.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Column(
@@ -112,7 +123,7 @@ class _ExpensesPageState extends ConsumerState<ExpensesPage> {
               ),
             )
           else
-            ...incomeExpenses.map(
+            ...expensesList.map(
               (expense) {
                 Category? category;
                 for (final item in categories) {

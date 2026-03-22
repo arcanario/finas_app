@@ -75,6 +75,7 @@ funcionalidade deve ficar em `lib/features/<feature>/`, incluindo:
 - Uma renda é obrigatória para usar o app.
 - A renda possui: nome, valor e dia de reset.
 - O dia de reset define o ciclo mensal principal da renda.
+- **Período de Renda**: Um período inicia às 00:00:00 do dia de reset definido (ou dia útil correspondente) e termina às 23:59:59 do dia anterior ao próximo reset. Isso evita sobreposição de gastos entre períodos.
 - Ao editar uma renda, o saldo deve ser ajustado pela diferença do valor
   (ex.: 1000 → 1500 soma +500; 1000 → 800 subtrai 200).
 - Alterações de valor e reset valem apenas para o mês atual e os próximos.
@@ -86,6 +87,11 @@ funcionalidade deve ficar em `lib/features/<feature>/`, incluindo:
 - Gastos podem ter categoria e estabelecimento.
 - Gastos podem ter **palavras chave** (tags).
 - Gastos alimentam os totais do mês selecionado na Home.
+- **Edição**: Deve ser feita via `showEditExpenseModal` (Bottom Sheet centralizado), permitindo alteração de todos os campos (Renda, Categoria, Estabelecimento, Valor, Data, Recorrência, etc).
+- **Interação em Listas**: Itens de gasto em listas (Home, Gastos, Filtros) não devem usar `onTap` no `ListTile` para edição. Em vez disso, devem exibir botões explícitos no `trailing`:
+    - **Ícone de Edição**: Abre o modal de edição.
+    - **Ícone de Lixeira**: Abre um diálogo de confirmação para exclusão direta.
+- **Confirmação de Exclusão**: Toda exclusão de gasto (seja pela lista ou por dentro do modal de edição) deve obrigatoriamente solicitar confirmação do usuário via diálogo de alerta.
 
 ### 3.5 Palavras chave
 

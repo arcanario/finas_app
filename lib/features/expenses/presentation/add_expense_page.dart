@@ -43,6 +43,7 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
   DateTime _date = DateTime.now();
   bool _useCurrentDate = true;
   bool _isRecurring = false;
+  bool _useIncomeDateForRecurrence = false;
 
   final _categoryColors = const [
     Color(0xFF1F8EF1),
@@ -424,6 +425,113 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
                 ],
               ),
             const SizedBox(height: 16),
+            Card(
+              child: SwitchListTile(
+                value: _isRecurring,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                title: const Text('Gasto recorrente'),
+                subtitle: const Text(
+                  'Repete todo mês a partir da data selecionada.',
+                ),
+                onChanged: (value) {
+                  setState(() {
+                    _isRecurring = value;
+                    if (!_isRecurring) {
+                      _useIncomeDateForRecurrence = false;
+                    }
+                  });
+                },
+              ),
+            ),
+            if (_isRecurring) ...[
+              const SizedBox(height: 8),
+              Card(
+                child: SwitchListTile(
+                  value: _useIncomeDateForRecurrence,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+                  title: Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Usar data da renda para recorrência'),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.help_outline, size: 20),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Data da Renda'),
+                              content: const Text(
+                                'Ao ativar, este gasto será lançado automaticamente todos os meses no mesmo dia do recebimento da sua renda.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Entendi'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _useIncomeDateForRecurrence = value),
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (!(_isRecurring && _useIncomeDateForRecurrence)) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Data',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(Formatters.dayLabel(_date)),
+                      CheckboxListTile(
+                        value: _useCurrentDate,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text('Usar data atual'),
+                        onChanged: (value) {
+                          setState(() {
+                            _useCurrentDate = value ?? true;
+                            if (_useCurrentDate) {
+                              _date = DateTime.now();
+                            }
+                          });
+                        },
+                      ),
+                      if (!_useCurrentDate)
+                        OutlinedButton(
+                          onPressed: () async {
+                            final picked = await showDatePicker(
+                              context: context,
+                              firstDate: DateTime(DateTime.now().year - 1),
+                              lastDate: DateTime(DateTime.now().year + 1),
+                              initialDate: _date,
+                            );
+                            if (picked != null) {
+                              setState(() => _date = picked);
+                            }
+                          },
+                          child: const Text('Escolher data'),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -483,64 +591,6 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
               decoration: const InputDecoration(labelText: 'Observações'),
               maxLines: 2,
             ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Data',
-                      style: Theme.of(context).textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(Formatters.dayLabel(_date)),
-                    CheckboxListTile(
-                      value: _useCurrentDate,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Usar data atual'),
-                      onChanged: (value) {
-                        setState(() {
-                          _useCurrentDate = value ?? true;
-                          if (_useCurrentDate) {
-                            _date = DateTime.now();
-                          }
-                        });
-                      },
-                    ),
-                    if (!_useCurrentDate)
-                      OutlinedButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: context,
-                            firstDate: DateTime(DateTime.now().year - 1),
-                            lastDate: DateTime(DateTime.now().year + 1),
-                            initialDate: _date,
-                          );
-                          if (picked != null) {
-                            setState(() => _date = picked);
-                          }
-                        },
-                        child: const Text('Escolher data'),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: SwitchListTile(
-                value: _isRecurring,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                title: const Text('Gasto recorrente'),
-                subtitle: const Text(
-                  'Repete todo mês a partir da data selecionada.',
-                ),
-                onChanged: (value) => setState(() => _isRecurring = value),
-              ),
-            ),
             const SizedBox(height: 24),
             FilledButton(
               key: _saveButtonKey,
@@ -552,7 +602,14 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
                   _amountController.text.replaceAll(',', '.'),
                 );
 
-                final targetDate = _useCurrentDate ? DateTime.now() : _date;
+                DateTime targetDate = _useCurrentDate ? DateTime.now() : _date;
+                if (_isRecurring && _useIncomeDateForRecurrence) {
+                  final resetDay = selectedIncome.resetDayForMonth(DateTime.now());
+                  final now = DateTime.now();
+                  final lastDay = DateTime(now.year, now.month + 1, 0).day;
+                  targetDate = DateTime(now.year, now.month, resetDay.clamp(1, lastDay));
+                }
+
                 final period = incomePeriodForDate(selectedIncome, targetDate);
                 final periodExpenses = expandRecurringExpenses(
                   expenses
@@ -560,6 +617,7 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
                       .toList(),
                   period.start,
                   period.end,
+                  incomes,
                 );
                 final spent = periodExpenses.fold<double>(
                   0,
@@ -589,6 +647,7 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
                           : _noteController.text.trim(),
                       date: _date,
                       isRecurring: _isRecurring,
+                      useIncomeDateForRecurrence: _useIncomeDateForRecurrence,
                     );
 
                 if (settings.enableHaptics) {
@@ -604,6 +663,7 @@ class _AddExpensePageState extends ConsumerState<AddExpensePage>
                 _noteController.clear();
                 setState(() {
                   _isRecurring = false;
+                  _useIncomeDateForRecurrence = false;
                   _keywordIds.clear();
                 });
               },
@@ -956,122 +1016,170 @@ Future<String?> _showAddKeywordSheet(BuildContext context) async {
   return result;
 }
 
-  Future<Expense?> _showEditExpenseSheet(
-    BuildContext context,
-    Expense expense,
-    List<Category> categories,
-    List<Establishment> establishments,
-    List<Keyword> keywords,
-    String currencySymbol,
-  ) async {
-    var categoryId = expense.categoryId;
-    String? establishmentId = expense.establishmentId;
-    var date = expense.date;
-    final keywordIds = expense.keywordIds.toSet();
+  String _labelForCategory(List<Category> categories, String id) {
+    for (final category in categories) {
+      if (category.id == id) return category.name;
+    }
+    return 'Categoria';
+  }
+}
 
-    final result = await showCenteredModal<Expense>(
-      context: context,
-      title: 'Editar gasto',
-      child: StatefulBuilder(
-        builder: (context, setState) {
-          final amountController =
-              TextEditingController(text: expense.amount.toStringAsFixed(2));
-          final noteController =
-              TextEditingController(text: expense.note ?? '');
+Future<Expense?> showEditExpenseModal({
+  required BuildContext context,
+  required Expense expense,
+  required List<Income> incomes,
+  required List<Category> categories,
+  required List<Establishment> establishments,
+  required List<Keyword> keywords,
+  required String currencySymbol,
+  VoidCallback? onDelete,
+}) async {
+  var incomeId = expense.incomeId;
+  var categoryId = expense.categoryId;
+  String? establishmentId = expense.establishmentId;
+  var date = expense.date;
+  var isRecurring = expense.isRecurring;
+  var useIncomeDateForRecurrence = expense.useIncomeDateForRecurrence;
+  final keywordIds = expense.keywordIds.toSet();
 
-          final filteredEst = establishments
-              .where((item) => item.categoryId == categoryId)
-              .toList(growable: false);
+  final result = await showCenteredModal<Expense>(
+    context: context,
+    title: 'Editar gasto',
+    child: StatefulBuilder(
+      builder: (context, setState) {
+        final amountController =
+            TextEditingController(text: expense.amount.toStringAsFixed(2));
+        final noteController =
+            TextEditingController(text: expense.note ?? '');
 
-          if (establishmentId != null &&
-              filteredEst.every((item) => item.id != establishmentId)) {
-            establishmentId = null;
-          }
+        final filteredEst = establishments
+            .where((item) => item.categoryId == categoryId)
+            .toList(growable: false);
 
-          return SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: amountController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.deny(RegExp('-')),
-                  ],
-                  decoration: InputDecoration(
-                    labelText: 'Valor',
-                    prefixText: '$currencySymbol ',
-                  ),
+        if (establishmentId != null &&
+            filteredEst.every((item) => item.id != establishmentId)) {
+          establishmentId = null;
+        }
+
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: amountController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                inputFormatters: [
+                  FilteringTextInputFormatter.deny(RegExp('-')),
+                ],
+                decoration: InputDecoration(
+                  labelText: 'Valor',
+                  prefixText: '$currencySymbol ',
                 ),
-                const SizedBox(height: 12),
-                AppSelect<String>(
-                  value: categoryId,
-                  items: [
-                    for (final category in categories)
-                      DropdownMenuItem(
-                        value: category.id,
-                        child: Text(category.name),
-                      ),
-                  ],
-                  onChanged: (value) {
-                    if (value == null) return;
-                    setState(() {
-                      categoryId = value;
-                      establishmentId = null;
-                    });
-                  },
-                  label: 'Categoria',
-                ),
-                const SizedBox(height: 12),
-                AppSelect<String>(
-                  value: establishmentId,
-                  items: [
-                    for (final est in filteredEst)
-                      DropdownMenuItem(
-                        value: est.id,
-                        child: Text(est.name),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => establishmentId = value),
-                  label: 'Estabelecimento',
-                ),
-                const SizedBox(height: 12),
-                if (keywords.isNotEmpty) ...[
-                  Text(
-                    'Palavras chave',
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+              ),
+              const SizedBox(height: 12),
+              AppSelect<String>(
+                value: incomeId,
+                items: [
+                  for (final income in incomes)
+                    DropdownMenuItem(
+                      value: income.id,
+                      child: Text(income.name),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() => incomeId = value);
+                },
+                label: 'Renda',
+              ),
+              const SizedBox(height: 12),
+              AppSelect<String>(
+                value: categoryId,
+                items: [
+                  for (final category in categories)
+                    DropdownMenuItem(
+                      value: category.id,
+                      child: Text(category.name),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    categoryId = value;
+                    establishmentId = null;
+                  });
+                },
+                label: 'Categoria',
+              ),
+              const SizedBox(height: 12),
+              AppSelect<String>(
+                value: establishmentId,
+                items: [
+                  for (final est in filteredEst)
+                    DropdownMenuItem(
+                      value: est.id,
+                      child: Text(est.name),
+                    ),
+                ],
+                onChanged: (value) => setState(() => establishmentId = value),
+                label: 'Estabelecimento',
+              ),
+              const SizedBox(height: 12),
+              SwitchListTile(
+                value: isRecurring,
+                title: const Text('Gasto recorrente'),
+                contentPadding: EdgeInsets.zero,
+                onChanged: (value) {
+                  setState(() {
+                    isRecurring = value;
+                    if (!isRecurring) {
+                      useIncomeDateForRecurrence = false;
+                    }
+                  });
+                },
+              ),
+              if (isRecurring) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  value: useIncomeDateForRecurrence,
+                  contentPadding: EdgeInsets.zero,
+                  title: Row(
                     children: [
-                      for (final keyword in keywords)
-                        FilterChip(
-                          label: Text(keyword.name),
-                          selected: keywordIds.contains(keyword.id),
-                          onSelected: (selected) {
-                            setState(() {
-                              if (selected) {
-                                keywordIds.add(keyword.id);
-                              } else {
-                                keywordIds.remove(keyword.id);
-                              }
-                            });
-                          },
-                        ),
+                      const Expanded(
+                        child: Text('Usar data da renda para recorrência'),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.help_outline, size: 20),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                        onPressed: () {
+                          showDialog(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('Data da Renda'),
+                              content: const Text(
+                                'Ao ativar, este gasto será lançado automaticamente todos os meses no mesmo dia do recebimento da sua renda.',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(context),
+                                  child: const Text('Entendi'),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                ],
-                TextField(
-                  controller: noteController,
-                  decoration: const InputDecoration(labelText: 'Observações'),
-                  maxLines: 2,
+                  onChanged: (value) =>
+                      setState(() => useIncomeDateForRecurrence = value),
                 ),
-                const SizedBox(height: 12),
+              ],
+              const SizedBox(height: 12),
+              if (!(isRecurring && useIncomeDateForRecurrence)) ...[
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -1119,44 +1227,118 @@ Future<String?> _showAddKeywordSheet(BuildContext context) async {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: () {
-                    final parsed = double.tryParse(
-                      amountController.text.replaceAll(',', '.'),
-                    );
-                    if (parsed == null || parsed <= 0) return;
+                const SizedBox(height: 12),
+              ],
+              if (keywords.isNotEmpty) ...[
+                Text(
+                  'Palavras chave',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final keyword in keywords)
+                      FilterChip(
+                        label: Text(keyword.name),
+                        selected: keywordIds.contains(keyword.id),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              keywordIds.add(keyword.id);
+                            } else {
+                              keywordIds.remove(keyword.id);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: noteController,
+                decoration: const InputDecoration(labelText: 'Observações'),
+                maxLines: 2,
+              ),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () {
+                  final parsed = double.tryParse(
+                    amountController.text.replaceAll(',', '.'),
+                  );
+                  if (parsed == null || parsed <= 0) return;
 
-                    final updated = expense.copyWith(
-                      amount: parsed,
-                      categoryId: categoryId,
-                      establishmentId: establishmentId,
-                      keywordIds: keywordIds.toList(growable: false),
-                      note: noteController.text.trim().isEmpty
-                          ? null
-                          : noteController.text.trim(),
-                      date: date,
+                  final updated = expense.copyWith(
+                    incomeId: incomeId,
+                    amount: parsed,
+                    categoryId: categoryId,
+                    establishmentId: establishmentId,
+                    keywordIds: keywordIds.toList(growable: false),
+                    note: noteController.text.trim().isEmpty
+                        ? null
+                        : noteController.text.trim(),
+                    date: date,
+                    isRecurring: isRecurring,
+                    useIncomeDateForRecurrence: useIncomeDateForRecurrence,
+                  );
+                  Navigator.of(context).pop(updated);
+                },
+                child: const Text('Salvar alterações'),
+              ),
+
+              if (onDelete != null) ...[
+                const SizedBox(height: 12),
+                OutlinedButton(
+                onPressed: () async {
+                    final isRecurring = expense.isRecurring;
+                    final confirm = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => AlertDialog(
+                        title: Text(isRecurring
+                            ? 'Excluir gasto recorrente'
+                            : 'Excluir gasto'),
+                        content: Text(isRecurring
+                            ? 'Este é um gasto recorrente. Ao excluir, todas as ocorrências deste gasto (passadas e futuras) serão removidas permanentemente. Deseja continuar?'
+                            : 'Tem certeza que deseja excluir este gasto?'),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(false),
+                            child: const Text('Cancelar'),
+                          ),
+                          TextButton(
+                            onPressed: () => Navigator.of(context).pop(true),
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  Theme.of(context).colorScheme.error,
+                            ),
+                            child: const Text('Excluir'),
+                          ),
+                        ],
+                      ),
                     );
-                    Navigator.of(context).pop(updated);
+
+                    if (confirm == true) {
+                      if (context.mounted) Navigator.of(context).pop();
+                      onDelete();
+                    }
                   },
-                  child: const Text('Salvar alterações'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                  child: const Text('Excluir gasto'),
                 ),
               ],
-            ),
-          );
-        },
-      ),
-    );
-    return result;
-  }
-
-  String _labelForCategory(List<Category> categories, String id) {
-    for (final category in categories) {
-      if (category.id == id) return category.name;
-    }
-    return 'Categoria';
-  }
+            ],
+          ),
+        );
+      },
+    ),
+  );
+  return result;
 }
+
 
 class ExpenseFiltersPage extends ConsumerStatefulWidget {
   const ExpenseFiltersPage({
@@ -1201,8 +1383,7 @@ class _ExpenseFiltersPageState extends ConsumerState<ExpenseFiltersPage> {
     final expenses = ref.watch(expensesProvider);
     final settings = ref.watch(settingsProvider);
 
-    _incomeId ??=
-        widget.initialIncomeId ?? (incomes.isNotEmpty ? incomes.first.id : null);
+    _incomeId ??= widget.initialIncomeId;
 
     final filteredEst = _categoryId == null
         ? establishments
@@ -1304,11 +1485,15 @@ class _ExpenseFiltersPageState extends ConsumerState<ExpenseFiltersPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          AppSelect<String>(
+          AppSelect<String?>(
             value: _incomeId,
             items: [
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Todas'),
+              ),
               for (final income in incomes)
-                DropdownMenuItem(
+                DropdownMenuItem<String?>(
                   value: income.id,
                   child: Text(income.name),
                 ),
@@ -1490,6 +1675,7 @@ class _ExpenseFiltersPageState extends ConsumerState<ExpenseFiltersPage> {
             child: TextButton(
               onPressed: () {
                 setState(() {
+                  _incomeId = null;
                   _categoryId = null;
                   _establishmentId = null;
                   _startDate = null;
@@ -1535,9 +1721,77 @@ class _ExpenseFiltersPageState extends ConsumerState<ExpenseFiltersPage> {
                     ),
                   ),
                   subtitle: Text(subtitle),
-                  trailing: expense.isRecurring
-                      ? const Chip(label: Text('Recorrente'))
-                      : null,
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () async {
+                          final updated = await showEditExpenseModal(
+                            context: context,
+                            expense: expense,
+                            incomes: incomes,
+                            categories: categories,
+                            establishments: establishments,
+                            keywords: keywords,
+                            currencySymbol: settings.currencySymbol,
+                            onDelete: () {
+                                final originalId = expense.id.split('|').first;
+                                ref
+                                    .read(expensesProvider.notifier)
+                                    .remove(originalId);
+                              },
+                            );
+                            if (updated != null) {
+                              final originalId = expense.id.split('|').first;
+                              ref.read(expensesProvider.notifier).update(updated.copyWith(id: originalId));
+                            }
+                          },
+                          tooltip: 'Editar gasto',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            final isRecurring = expense.isRecurring;
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: Text(isRecurring
+                                    ? 'Excluir gasto recorrente'
+                                    : 'Excluir gasto'),
+                                content: Text(isRecurring
+                                    ? 'Este é um gasto recorrente. Ao excluir, todas as ocorrências deste gasto (passadas e futuras) serão removidas permanentemente. Deseja continuar?'
+                                    : 'Tem certeza que deseja excluir este gasto?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () =>
+                                        Navigator.of(context).pop(true),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor:
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                    child: const Text('Excluir'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirm == true) {
+                              final originalId = expense.id.split('|').first;
+                              ref
+                                  .read(expensesProvider.notifier)
+                                  .remove(originalId);
+                            }
+                          },
+                        tooltip: 'Excluir gasto',
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ],
+                  ),
                 ),
               );
             }),

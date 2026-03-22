@@ -16,8 +16,10 @@ import '../../establishments/data/establishment_repository.dart';
 import '../../establishments/domain/establishment.dart';
 import '../../expenses/data/expense_repository.dart';
 import '../../expenses/domain/expense.dart';
+import '../../expenses/presentation/add_expense_page.dart';
 import '../../incomes/data/income_repository.dart';
 import '../../incomes/domain/income.dart';
+import '../../keywords/data/keyword_repository.dart';
 import '../../limits/data/limit_repository.dart';
 import '../../limits/domain/limit.dart';
 import '../../settings/data/settings_repository.dart';
@@ -68,6 +70,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       expenses.where((expense) => expense.incomeId == selectedIncome.id).toList(),
       period.start,
       period.end,
+      incomes,
     );
 
     final totalExpenses = summary.totalExpenses;
@@ -192,12 +195,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         tone: StatTone.warning,
       ),
       'balance': _StatCard(
-        title: 'Saldo',
+        title: balance < 0 ? 'Déficit' : 'Saldo',
         value: Formatters.currency(
           balance,
           symbol: currencySymbol,
         ),
-        tone: StatTone.success,
+        tone: balance < 0 ? StatTone.warning : StatTone.success,
       ),
       'day': _HomeDayHeader(day: DateTime.now()),
     };
@@ -255,6 +258,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
             ? _ExpensesSection(
                 expenses: incomeExpenses,
                 categories: categories,
+                incomes: incomes,
                 currencySymbol: currencySymbol,
               )
             : _LimitsInfoSection(
@@ -1087,8 +1091,9 @@ class _LimitsInfoSection extends StatelessWidget {
                       ? 'Limite geral'
                       : _categoryNameById(categories, limit.categoryId) ??
                           'Categoria removida';
-                  final remaining =
-                      (limit.amount - spent).clamp(0.0, limit.amount);
+                  final isExceeded = spent > limit.amount;
+                  final remaining = limit.amount - spent;
+                  
                   return _LimitUsageRow(
                     label: label,
                     spent: spent,
@@ -1099,7 +1104,9 @@ class _LimitsInfoSection extends StatelessWidget {
                       limit,
                       selectedIncome.resetDay,
                     ),
-                    limitColor: Color(limit.color),
+                    limitColor: isExceeded 
+                        ? Theme.of(context).colorScheme.error 
+                        : Color(limit.color),
                   ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.05);
                 },
               ),
@@ -1110,19 +1117,21 @@ class _LimitsInfoSection extends StatelessWidget {
   }
 }
 
-class _ExpensesSection extends StatelessWidget {
+class _ExpensesSection extends ConsumerWidget {
   const _ExpensesSection({
     required this.expenses,
     required this.categories,
+    required this.incomes,
     required this.currencySymbol,
   });
 
   final List<Expense> expenses;
   final List<Category> categories;
+  final List<Income> incomes;
   final String currencySymbol;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     if (expenses.isEmpty) {
       return const Text('Sem gastos para este período.');
     }
@@ -1140,9 +1149,70 @@ class _ExpensesSection extends StatelessWidget {
               subtitle: Text(
                 '${Formatters.dayLabel(expense.date)} · ${_categoryNameById(categories, expense.categoryId) ?? 'Categoria'}',
               ),
-              trailing: expense.establishmentId == null
-                  ? null
-                  : const Icon(Icons.storefront_outlined),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () async {
+                      final updated = await showEditExpenseModal(
+                        context: context,
+                        expense: expense,
+                        incomes: incomes,
+                        categories: categories,
+                        establishments: ref.read(establishmentsProvider),
+                        keywords: ref.read(keywordsProvider),
+                        currencySymbol: currencySymbol,
+                        onDelete: () {
+                            final originalId = expense.id.split('|').first;
+                            ref.read(expensesProvider.notifier).remove(originalId);
+                          },
+                        );
+                        if (updated != null) {
+                          final originalId = expense.id.split('|').first;
+                          ref.read(expensesProvider.notifier).update(updated.copyWith(id: originalId));
+                        }
+                        },
+                        tooltip: 'Editar gasto',
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () async {
+                            final isRecurring = expense.isRecurring;
+                            final confirm = await showDialog<bool>(
+                              context: context,
+                              builder: (context) => AlertDialog(
+                                title: Text(isRecurring
+                                    ? 'Excluir gasto recorrente'
+                                    : 'Excluir gasto'),
+                                content: Text(isRecurring
+                                    ? 'Este é um gasto recorrente. Ao excluir, todas as ocorrências deste gasto (passadas e futuras) serão removidas permanentemente. Deseja continuar?'
+                                    : 'Tem certeza que deseja excluir este gasto?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.of(context).pop(false),
+                                    child: const Text('Cancelar'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.of(context).pop(true),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor:
+                                          Theme.of(context).colorScheme.error,
+                                    ),
+                                    child: const Text('Excluir'),
+                                  ),
+                                ],
+                              ),
+                            );
+                        if (confirm == true) {
+                          final originalId = expense.id.split('|').first;
+                          ref.read(expensesProvider.notifier).remove(originalId);
+                        }
+                        },                    tooltip: 'Excluir gasto',
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ],
+              ),
             ),
           ),
       ],
@@ -1456,16 +1526,19 @@ class _LimitUsageRow extends StatelessWidget {
             Formatters.currency(remaining, symbol: currencySymbol),
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w700,
-                  color: indicatorColor,
+                  color: remaining < 0 ? scheme.error : indicatorColor,
                 ),
           ),
           const SizedBox(height: 4),
           Text(
-            'restante disponível',
+            remaining < 0 ? 'valor excedente' : 'restante disponível',
             style: Theme.of(context)
                 .textTheme
                 .labelMedium
-                ?.copyWith(color: scheme.onSurfaceVariant),
+                ?.copyWith(
+                  color: remaining < 0 ? scheme.error : scheme.onSurfaceVariant,
+                  fontWeight: remaining < 0 ? FontWeight.bold : null,
+                ),
           ),
           const SizedBox(height: 10),
           LinearProgressIndicator(

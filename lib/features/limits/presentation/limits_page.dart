@@ -9,6 +9,7 @@ import '../../categories/domain/category.dart';
 import '../../incomes/data/income_repository.dart';
 import '../../limits/data/limit_repository.dart';
 import '../../limits/domain/limit.dart';
+import '../../limits/domain/limit_utils.dart';
 import '../../settings/data/settings_repository.dart';
 
 class LimitsPage extends ConsumerStatefulWidget {
@@ -44,6 +45,22 @@ class _LimitsPageState extends ConsumerState<LimitsPage> {
                 ),
                 const SizedBox(height: 12),
                 const Text('Cadastre uma renda primeiro.'),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () => context.push('/limits/add'),
+                    icon: const Icon(Icons.add, size: 32),
+                    label: const Text('Adicionar limite'),
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -60,21 +77,31 @@ class _LimitsPageState extends ConsumerState<LimitsPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Limites'),
-        actions: [
-          FilledButton.icon(
-            onPressed: () => context.push('/limits/add'),
-            icon: const Icon(Icons.add, size: 24),
-            label: const Text('Adicionar limite'),
-            style: FilledButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          Center(
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () => context.push('/limits/add'),
+                icon: const Icon(Icons.add, size: 40),
+                label: const Text('Adicionar limite'),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  textStyle: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
           Text(
             'Seus limites',
             style: Theme.of(context).textTheme.titleMedium,
@@ -119,11 +146,11 @@ class _LimitsPageState extends ConsumerState<LimitsPage> {
                     ),
                     subtitle: Text(
                       limit.categoryId == null
-                          ? 'Limite geral · ${_resetLabel(limit, selectedIncome.resetDay)}'
-                          : '${category?.name ?? 'Categoria removida'} · ${_resetLabel(limit, selectedIncome.resetDay)}',
+                          ? 'Limite geral · ${LimitUtils.resetLabel(limit, selectedIncome.resetDay)}'
+                          : '${category?.name ?? 'Categoria removida'} · ${LimitUtils.resetLabel(limit, selectedIncome.resetDay)}',
                     ),
                     leading: _ResetTag(
-                      daysRemaining: _daysToReset(limit, selectedIncome.resetDay),
+                      daysRemaining: LimitUtils.daysToReset(limit, selectedIncome.resetDay),
                       color: Color(limit.color),
                     ),
                     trailing: IconButton(
@@ -140,84 +167,6 @@ class _LimitsPageState extends ConsumerState<LimitsPage> {
         ],
       ),
     );
-  }
-
-  String _resetLabel(Limit limit, int incomeResetDay) {
-    if (limit.period == 'Semanal') {
-      return 'Semanal · ${_weekdayLabelForReset(limit.resetWeekday ?? DateTime.monday)}';
-    }
-    if (limit.period == 'Personalizado') {
-      final interval = limit.intervalDays ?? 0;
-      if (interval > 0) {
-        return 'Personalizado · a cada $interval dias';
-      }
-      return 'Personalizado';
-    }
-    if (limit.resetOnIncomeDate) {
-      return 'Mensal · dia $incomeResetDay';
-    }
-    return 'Mensal · dia ${limit.resetDay ?? incomeResetDay}';
-  }
-
-  String _weekdayLabelForReset(int weekday) {
-    return switch (weekday) {
-      DateTime.monday => 'Segunda',
-      DateTime.tuesday => 'Terça',
-      DateTime.wednesday => 'Quarta',
-      DateTime.thursday => 'Quinta',
-      DateTime.friday => 'Sexta',
-      DateTime.saturday => 'Sábado',
-      DateTime.sunday => 'Domingo',
-      _ => 'Segunda',
-    };
-  }
-
-  int _daysToReset(Limit limit, int incomeResetDay) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    
-    if (limit.period == 'Semanal') {
-      final targetWeekday = limit.resetWeekday ?? DateTime.monday;
-      var diff = targetWeekday - now.weekday;
-      if (diff < 0) diff += 7;
-      // Se hoje é o dia de reset, retorna 7 (próxima semana)
-      return diff == 0 ? 7 : diff;
-    }
-    
-    if (limit.period == 'Personalizado') {
-      final interval = limit.intervalDays ?? 0;
-      if (interval <= 0) return 0;
-      final startAt = DateTime(
-        limit.startAt.year,
-        limit.startAt.month,
-        limit.startAt.day,
-      );
-      if (today.isBefore(startAt)) {
-        return startAt.difference(today).inDays;
-      }
-      var next = startAt;
-      while (!next.isAfter(today)) {
-        next = next.add(Duration(days: interval));
-      }
-      return next.difference(today).inDays;
-    }
-    
-    // Período Mensal
-    final resetDay = limit.resetOnIncomeDate
-        ? incomeResetDay
-        : (limit.resetDay ?? incomeResetDay);
-    final lastDayOfMonth = DateTime(now.year, now.month + 1, 0).day;
-    final safeDay = resetDay.clamp(1, lastDayOfMonth);
-    var target = DateTime(now.year, now.month, safeDay);
-    
-    // Se o dia de reset já passou ou é hoje, calcula para o próximo mês
-    if (target.compareTo(today) <= 0) {
-      final nextMonthLast = DateTime(now.year, now.month + 2, 0).day;
-      final nextSafeDay = resetDay.clamp(1, nextMonthLast);
-      target = DateTime(now.year, now.month + 1, nextSafeDay);
-    }
-    
-    return target.difference(today).inDays;
   }
 }
 
@@ -254,4 +203,3 @@ class _ResetTag extends StatelessWidget {
     );
   }
 }
-

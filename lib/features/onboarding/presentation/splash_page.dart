@@ -30,6 +30,7 @@ class _SplashPageState extends ConsumerState<SplashPage> {
         expenses.where((expense) => expense.incomeId == income.id).toList(),
         period.start,
         period.end,
+        incomes,
       );
 
       final spent = incomeExpenses.fold<double>(
